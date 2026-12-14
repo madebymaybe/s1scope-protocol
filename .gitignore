@@ -1,0 +1,16 @@
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+
+# IDE
+.idea/
+*.iml
+
+# Tooling
+.opencode/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
