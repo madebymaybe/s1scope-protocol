@@ -147,8 +147,10 @@ key is `(scooter_id, sequence)`.
 
 The static-static DH component means later compromise of both relevant identity
 private keys can expose recorded batches. Ephemeral DH protects against
-compromise of just one identity key. A prekey/ratchet design may be considered
-later, but is out of initial scope.
+compromise of the scooter identity key alone; compromise of the phone identity
+key alone still yields both dh_e and dh_s for batches addressed to that phone,
+because B_e is public. A prekey/ratchet design may be considered later, but is
+out of initial scope.
 
 ## Queue acknowledgement and data gaps
 
