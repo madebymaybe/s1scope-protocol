@@ -105,9 +105,40 @@ object OlaTlv {
     fun textOf(fields: List<Field>, tag: Int): String? =
         fields.firstOrNull { it.tag == tag }?.value?.toString(StandardCharsets.UTF_8)
 
+    /**
+     * Lenient unsigned big-endian integer accessor: accepts any width from 1 to
+     * 8 bytes and returns null when the tag is absent.
+     *
+     * It exists for compatibility only and MUST NOT be used for protocol
+     * verification. Use [uint16Of], [uint32Of] or [uint64Of], which require the
+     * exact field width.
+     */
     fun uintOf(fields: List<Field>, tag: Int): Long? {
         val value = fields.firstOrNull { it.tag == tag }?.value ?: return null
         require(value.size in 1..8) { "field $tag is not an unsigned big-endian integer" }
+        var result = 0L
+        for (byte in value) result = (result shl 8) or (byte.toLong() and 0xFF)
+        return result
+    }
+
+    /** Strict u16 accessor: the field must be present exactly once and be 2 bytes. */
+    fun uint16Of(fields: List<Field>, tag: Int): Long = uintExactOf(fields, tag, 2)
+
+    /** Strict u32 accessor: the field must be present exactly once and be 4 bytes. */
+    fun uint32Of(fields: List<Field>, tag: Int): Long = uintExactOf(fields, tag, 4)
+
+    /** Strict u64 accessor: the field must be present exactly once and be 8 bytes. */
+    fun uint64Of(fields: List<Field>, tag: Int): Long = uintExactOf(fields, tag, 8)
+
+    private fun uintExactOf(fields: List<Field>, tag: Int, width: Int): Long {
+        val matches = fields.filter { it.tag == tag }
+        require(matches.size == 1) {
+            if (matches.isEmpty()) "missing field $tag" else "duplicate field $tag"
+        }
+        val value = matches.single().value
+        require(value.size == width) {
+            "field $tag must be exactly $width bytes, got ${value.size}"
+        }
         var result = 0L
         for (byte in value) result = (result shl 8) or (byte.toLong() and 0xFF)
         return result

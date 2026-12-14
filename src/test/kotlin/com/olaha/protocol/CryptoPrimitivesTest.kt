@@ -12,6 +12,8 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import javax.crypto.AEADBadTagException
 
 /**
@@ -85,6 +87,33 @@ class CryptoPrimitivesTest {
         assertFailsWith<AEADBadTagException> {
             crypto.aeadDecrypt(key, nonce, ciphertext, byteArrayOf(1, 2, 4))
         }
+    }
+
+    @Test
+    fun constantTimeEqualsAcceptsEqualInputs() {
+        assertTrue(crypto.constantTimeEquals(byteArrayOf(1, 2, 3), byteArrayOf(1, 2, 3)))
+        val tag = crypto.randomBytes(SodiumCrypto.AEAD_TAG_BYTES)
+        assertTrue(crypto.constantTimeEquals(tag, tag.copyOf()))
+    }
+
+    @Test
+    fun constantTimeEqualsRejectsDifferentContent() {
+        assertFalse(crypto.constantTimeEquals(byteArrayOf(1, 2, 3), byteArrayOf(1, 2, 4)))
+        assertFalse(
+            crypto.constantTimeEquals(ByteArray(32) { 0 }, ByteArray(32) { if (it == 31) 1 else 0 }),
+        )
+    }
+
+    @Test
+    fun constantTimeEqualsRejectsDifferentLengths() {
+        assertFalse(crypto.constantTimeEquals(byteArrayOf(1), byteArrayOf(1, 2)))
+        assertFalse(crypto.constantTimeEquals(byteArrayOf(1, 2), byteArrayOf(1)))
+        assertFalse(crypto.constantTimeEquals(ByteArray(0), byteArrayOf(0)))
+    }
+
+    @Test
+    fun constantTimeEqualsHandlesEmptyInputs() {
+        assertTrue(crypto.constantTimeEquals(ByteArray(0), ByteArray(0)))
     }
 
     private class JdkKey(val scalar: ByteArray, val publicKey: ByteArray)

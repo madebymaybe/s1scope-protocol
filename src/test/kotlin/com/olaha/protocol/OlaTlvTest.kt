@@ -85,6 +85,48 @@ class OlaTlvTest {
     }
 
     @Test
+    fun strictAccessorsAcceptExactWidths() {
+        val decoded = OlaTlv.decode(
+            OlaTlv.encode(
+                OlaTlv.uint16(1, 0x0102),
+                OlaTlv.uint32(2, 0xDEADBEEFL),
+                OlaTlv.uint(3, 0x0102030405060708L),
+            ),
+        )
+        assertEquals(0x0102L, OlaTlv.uint16Of(decoded, 1))
+        assertEquals(0xDEADBEEFL, OlaTlv.uint32Of(decoded, 2))
+        assertEquals(0x0102030405060708L, OlaTlv.uint64Of(decoded, 3))
+    }
+
+    @Test
+    fun strictAccessorsRejectShortAndLongWidths() {
+        fun oneField(value: ByteArray) = listOf(OlaTlv.field(1, value))
+
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint16Of(oneField(byteArrayOf(1)), 1) }
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint16Of(oneField(ByteArray(3)), 1) }
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint32Of(oneField(ByteArray(3)), 1) }
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint32Of(oneField(ByteArray(5)), 1) }
+        // A 1-byte encoding of a u64 is rejected, as is a 9-byte one.
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint64Of(oneField(byteArrayOf(1)), 1) }
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint64Of(oneField(ByteArray(9)), 1) }
+    }
+
+    @Test
+    fun strictAccessorsRejectMissingAndDuplicateTags() {
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint16Of(emptyList(), 1) }
+        val duplicate = listOf(OlaTlv.field(1, ByteArray(2)), OlaTlv.field(1, ByteArray(2)))
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint16Of(duplicate, 1) }
+    }
+
+    @Test
+    fun lenientUintOfStillAcceptsShortEncodings() {
+        // Compatibility only: uintOf accepts what the strict accessors reject.
+        val short = listOf(OlaTlv.field(1, byteArrayOf(7)))
+        assertEquals(7L, OlaTlv.uintOf(short, 1))
+        assertFailsWith<IllegalArgumentException> { OlaTlv.uint64Of(short, 1) }
+    }
+
+    @Test
     fun isDeterministicAndDefensive() {
         val source = byteArrayOf(1, 2, 3)
         val field = OlaTlv.field(1, source)

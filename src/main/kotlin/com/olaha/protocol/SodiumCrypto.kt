@@ -2,6 +2,7 @@ package com.olaha.protocol
 
 import com.goterl.lazysodium.LazySodiumJava
 import com.goterl.lazysodium.SodiumJava
+import java.security.MessageDigest
 import javax.crypto.AEADBadTagException
 
 /**
@@ -100,6 +101,19 @@ class SodiumCrypto {
         )
         if (!ok) throw AEADBadTagException("ChaCha20-Poly1305 authentication failed")
         return plaintext.copyOf(plaintextLength[0].toInt())
+    }
+
+    /**
+     * Constant-time equality for tags, authenticators, MACs and carried hashes.
+     *
+     * Both inputs are hashed with SHA-256 first: [MessageDigest.isEqual] is only
+     * constant-time for equal-length inputs, so the digest hides the length as
+     * well as the content. Use this for every tag/authenticator/MAC comparison;
+     * never use `contentEquals` or `==` for secret-dependent comparisons.
+     */
+    fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256")
+        return MessageDigest.isEqual(digest.digest(a), digest.digest(b))
     }
 
     companion object {
