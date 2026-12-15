@@ -66,4 +66,27 @@ object SampleFieldId {
 
     /** Charger output voltage in volts, alongside [CHARGING_CURRENT_A]. */
     const val CHARGING_VOLTAGE_V = 30
+
+    // --- v2 registry: location (ids 31+) ---------------------------------
+    // Read-only GPS fixes from the head unit's LocationManager. Values are
+    // recorded exactly as the platform reports them: the platform applies its
+    // own coordinate offset, and the node does not "correct" it.
+    //
+    // Speed is deliberately not duplicated here: [SPEED_KMH] already carries
+    // km/h and the node prefers the CAN speed, falling back to the GPS speed.
+
+    /** WGS-84 latitude in decimal degrees, as reported by the platform. */
+    const val LATITUDE_DEG = 31
+
+    /** WGS-84 longitude in decimal degrees, as reported by the platform. */
+    const val LONGITUDE_DEG = 32
+
+    /** Horizontal accuracy radius in metres (`Location.getAccuracy`). */
+    const val LOCATION_ACCURACY_M = 33
+
+    /** Altitude in metres above the reference ellipsoid (`Location.getAltitude`). */
+    const val LOCATION_ALTITUDE_M = 34
+
+    /** Bearing in degrees clockwise from north, `0..<360` (`Location.getBearing`). */
+    const val LOCATION_BEARING_DEG = 35
 }

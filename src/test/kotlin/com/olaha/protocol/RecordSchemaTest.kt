@@ -60,6 +60,83 @@ class RecordSchemaTest {
             )
         )
 
+    private fun locationRecord(sequence: Long = 12): TelemetryRecord =
+        TelemetryRecord(
+            kind = RecordKind.SAMPLE,
+            scooterId = scooterId,
+            sequence = sequence,
+            monotonicNanos = 43L,
+            wallClockMillis = 1_700_000_002_000L,
+            payload = RecordPayload.Sample(
+                listOf(
+                    SampleField(SampleFieldId.LATITUDE_DEG, FieldValue.F64(16.991393)),
+                    SampleField(SampleFieldId.LONGITUDE_DEG, FieldValue.F64(73.308865)),
+                    SampleField(SampleFieldId.LOCATION_ACCURACY_M, FieldValue.F64(10.0)),
+                    SampleField(SampleFieldId.LOCATION_ALTITUDE_M, FieldValue.F64(612.5)),
+                    SampleField(SampleFieldId.LOCATION_BEARING_DEG, FieldValue.F64(123.25))
+                )
+            )
+        )
+
+    @Test
+    fun locationFieldsRoundTripAsF64() {
+        val record = locationRecord()
+        val decoded = RecordCodec.decodeFrame(RecordCodec.encodeFrame(record))
+        assertEquals(record, decoded)
+        val fields = (decoded.payload as RecordPayload.Sample).fields
+        assertEquals(
+            FieldValue.F64(16.991393),
+            fields.first { it.id == SampleFieldId.LATITUDE_DEG }.value
+        )
+        assertEquals(
+            FieldValue.F64(73.308865),
+            fields.first { it.id == SampleFieldId.LONGITUDE_DEG }.value
+        )
+        assertEquals(
+            FieldValue.F64(10.0),
+            fields.first { it.id == SampleFieldId.LOCATION_ACCURACY_M }.value
+        )
+        assertEquals(
+            FieldValue.F64(612.5),
+            fields.first { it.id == SampleFieldId.LOCATION_ALTITUDE_M }.value
+        )
+        assertEquals(
+            FieldValue.F64(123.25),
+            fields.first { it.id == SampleFieldId.LOCATION_BEARING_DEG }.value
+        )
+    }
+
+    /**
+     * Adding ids to the registry is not a wire change: the body layout is
+     * untouched, so the encoder still writes v2 and v1/v2 records keep
+     * decoding. No v3 bump is needed or wanted.
+     */
+    @Test
+    fun locationIdsDoNotChangeTheWireVersion() {
+        assertEquals(2, RecordFormat.VERSION)
+        assertEquals(2, RecordFormat.MAX_SUPPORTED_VERSION)
+        assertEquals(
+            2,
+            RecordCodec.encodeFrame(locationRecord())[RecordFormat.FRAME_HEADER_BYTES].toInt()
+        )
+    }
+
+    @Test
+    fun locationFieldIdsAreAppendedAndDistinct() {
+        val ids = listOf(
+            SampleFieldId.LATITUDE_DEG,
+            SampleFieldId.LONGITUDE_DEG,
+            SampleFieldId.LOCATION_ACCURACY_M,
+            SampleFieldId.LOCATION_ALTITUDE_M,
+            SampleFieldId.LOCATION_BEARING_DEG
+        )
+        assertEquals(ids.distinct(), ids)
+        assertTrue(
+            ids.all { it > SampleFieldId.CHARGING_VOLTAGE_V },
+            "new ids must come after the existing registry"
+        )
+    }
+
     @Test
     fun sampleRoundTripsExactly() {
         val record = sampleRecord()
