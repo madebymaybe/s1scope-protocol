@@ -41,6 +41,25 @@ class RecordSchemaTest {
         payload = RecordPayload.Gap(3, 8, GapReason.QUEUE_EVICTION)
     )
 
+    private fun sampleRecordWithNewFields(sequence: Long = 11): TelemetryRecord =
+        TelemetryRecord(
+            kind = RecordKind.SAMPLE,
+            scooterId = scooterId,
+            sequence = sequence,
+            monotonicNanos = 42L,
+            wallClockMillis = 1_700_000_001_000L,
+            payload = RecordPayload.Sample(
+                listOf(
+                    SampleField(SampleFieldId.BATTERY_CURRENT, FieldValue.F64(-7.5)),
+                    SampleField(SampleFieldId.PACK_TEMPERATURE_C, FieldValue.F64(29.0)),
+                    SampleField(SampleFieldId.CHARGING_CURRENT_A, FieldValue.F64(8.5)),
+                    SampleField(SampleFieldId.CELL_VOLTAGE_MIN_V, FieldValue.F64(3.61)),
+                    SampleField(SampleFieldId.CELL_VOLTAGE_MAX_V, FieldValue.F64(3.68)),
+                    SampleField(SampleFieldId.CHARGING_VOLTAGE_V, FieldValue.F64(54.2))
+                )
+            )
+        )
+
     @Test
     fun sampleRoundTripsExactly() {
         val record = sampleRecord()
@@ -51,6 +70,80 @@ class RecordSchemaTest {
         assertEquals(FieldValue.F64(63.5), payload.fields[0].value)
         assertEquals(FieldValue.Str("experimental"), payload.fields[5].value)
         assertEquals(FieldValue.Null, payload.fields[6].value)
+    }
+
+    @Test
+    fun encoderWritesVersionTwo() {
+        assertEquals(2, RecordFormat.VERSION)
+        val frame = RecordCodec.encodeFrame(sampleRecord())
+        // The body starts after the 8-byte length + checksum frame header.
+        assertEquals(2, frame[RecordFormat.FRAME_HEADER_BYTES].toInt())
+    }
+
+    @Test
+    fun v2RoundTripsNewSohFields() {
+        val record = sampleRecordWithNewFields()
+        val decoded = RecordCodec.decodeFrame(RecordCodec.encodeFrame(record))
+        assertEquals(record, decoded)
+        val fields = (decoded.payload as RecordPayload.Sample).fields
+        assertEquals(
+            FieldValue.F64(8.5),
+            fields.first { it.id == SampleFieldId.CHARGING_CURRENT_A }.value
+        )
+        assertEquals(
+            FieldValue.F64(3.61),
+            fields.first { it.id == SampleFieldId.CELL_VOLTAGE_MIN_V }.value
+        )
+        assertEquals(
+            FieldValue.F64(3.68),
+            fields.first { it.id == SampleFieldId.CELL_VOLTAGE_MAX_V }.value
+        )
+    }
+
+    /**
+     * Legacy bytes from a v1 build: version 1, four fields (battery percent,
+     * battery current, pack temperature, connected). These exact bytes were
+     * produced before v2 existed and must keep decoding forever.
+     */
+    @Test
+    fun legacyV1FrameStillDecodes() {
+        val frame = hex(
+            "00000050" + "3537c130" +
+                "010100000102030405060708090a0b0c0d0e0f" +
+                "0000000000000007" + "00000000075bcd15" + "0000018bcfe56800" +
+                "0023" + "0104" +
+                "0101" + "404fc00000000000" +
+                "0901" + "c028800000000000" +
+                "1301" + "403f800000000000" +
+                "190301"
+        )
+        val record = RecordCodec.decodeFrame(frame)
+        assertEquals(RecordKind.SAMPLE, record.kind)
+        assertEquals(scooterId, record.scooterId)
+        assertEquals(7L, record.sequence)
+        assertEquals(123_456_789L, record.monotonicNanos)
+        assertEquals(1_700_000_000_000L, record.wallClockMillis)
+        val fields = (record.payload as RecordPayload.Sample).fields
+        assertEquals(listOf(1, 9, 19, 25), fields.map { it.id })
+        assertEquals(FieldValue.F64(63.5), fields[0].value)
+        assertEquals(FieldValue.F64(-12.25), fields[1].value)
+        assertEquals(FieldValue.F64(31.5), fields[2].value)
+        assertEquals(FieldValue.Bool(true), fields[3].value)
+
+        // A v1 record read after the update re-encodes as v2 and still matches.
+        val migrated = RecordCodec.decodeFrame(RecordCodec.encodeFrame(record))
+        assertEquals(record, migrated)
+    }
+
+    @Test
+    fun unknownFieldIdsAndValuesArePreserved() {
+        val decoded = RecordCodec.decodeFrame(RecordCodec.encodeFrame(sampleRecord()))
+        val fields = (decoded.payload as RecordPayload.Sample).fields
+        assertEquals(FieldValue.Str("experimental"), fields.first { it.id == 250 }.value)
+        assertEquals(FieldValue.Null, fields.first { it.id == 251 }.value)
+        // Re-encoding an unknown id must not drop or remap it.
+        val redecoded = RecordCodec.decodeFrame(RecordCodec.encodeFrame(decoded))
+        assertEquals(decoded, redecoded)
     }
 
     @Test
@@ -79,14 +172,26 @@ class RecordSchemaTest {
     }
 
     @Test
-    fun rejectsUnknownVersion() {
+    fun rejectsFutureVersion() {
         val body = RecordCodec.encodeBody(sampleRecord())
-        body[0] = 2
+        body[0] = 3
         try {
             RecordCodec.decodeBody(body)
             fail("expected version rejection")
         } catch (error: UnsupportedRecordVersionException) {
-            assertEquals(2, error.version)
+            assertEquals(3, error.version)
+        }
+    }
+
+    @Test
+    fun rejectsVersionZero() {
+        val body = RecordCodec.encodeBody(sampleRecord())
+        body[0] = 0
+        try {
+            RecordCodec.decodeBody(body)
+            fail("expected version rejection")
+        } catch (error: UnsupportedRecordVersionException) {
+            assertEquals(0, error.version)
         }
     }
 

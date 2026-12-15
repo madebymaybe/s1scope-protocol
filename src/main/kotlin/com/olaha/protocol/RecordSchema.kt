@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 import java.util.zip.CRC32
 
 /**
- * Companion record schema, version 1.
+ * Companion record schema, version 2.
  *
  * A record is the unit stored in the durable queue and eventually shipped to a
  * paired phone. It is self-describing and versioned so a future encrypted
@@ -20,12 +20,12 @@ import java.util.zip.CRC32
  * body[bodyLength]
  * ```
  *
- * Body layout v1:
+ * Body layout (v1 and v2 share it):
  *
  * ```
- * u8  version        (1)
+ * u8  version        (1 = legacy, 2 = current)
  * u8  kind           (1 = sample, 2 = gap)
- * u8  flags          (reserved, must be 0 in v1)
+ * u8  flags          (reserved, must be 0)
  * [16] scooter_id
  * u64 sequence       (>= 1, monotonically increasing per scooter)
  * u64 monotonic_ns   (device monotonic clock, for ordering within a boot)
@@ -33,9 +33,21 @@ import java.util.zip.CRC32
  * u16 payloadLength
  * payload[payloadLength]
  * ```
+ *
+ * Version 2 only extends the sample field-id registry ([SampleFieldId]); the
+ * wire layout is unchanged, so decoders accept both versions. A v1 record is
+ * never rewritten: old queued records stay readable forever.
  */
 object RecordFormat {
-    const val VERSION: Int = 1
+    /** Version written by this encoder. */
+    const val VERSION: Int = 2
+
+    /** Oldest version the decoder still accepts (records queued before v2). */
+    const val MIN_SUPPORTED_VERSION: Int = 1
+
+    /** Newest version the decoder accepts; anything above is rejected. */
+    const val MAX_SUPPORTED_VERSION: Int = 2
+
     const val FLAGS_NONE: Int = 0
 
     /** length + crc32 prefix of a frame. */
@@ -163,7 +175,11 @@ open class RecordFormatException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
 
 class UnsupportedRecordVersionException(val version: Int) :
-    RecordFormatException("unsupported record version $version (supported: ${RecordFormat.VERSION})")
+    RecordFormatException(
+        "unsupported record version $version " +
+            "(supported: ${RecordFormat.MIN_SUPPORTED_VERSION}.." +
+            "${RecordFormat.MAX_SUPPORTED_VERSION})"
+    )
 
 /** Encodes and decodes records. The decoder rejects anything it cannot trust. */
 object RecordCodec {
@@ -237,7 +253,13 @@ object RecordCodec {
     fun decodeBody(body: ByteArray): TelemetryRecord {
         if (body.isEmpty()) throw RecordFormatException("empty record body")
         val version = body[0].toInt() and 0xff
-        if (version != RecordFormat.VERSION) throw UnsupportedRecordVersionException(version)
+        // v1 and v2 share the body layout; v2 only adds field ids, which are
+        // self-describing. Accept both so old queued records survive an update.
+        if (version < RecordFormat.MIN_SUPPORTED_VERSION ||
+            version > RecordFormat.MAX_SUPPORTED_VERSION
+        ) {
+            throw UnsupportedRecordVersionException(version)
+        }
         if (body.size < RecordFormat.BODY_HEADER_BYTES) {
             throw RecordFormatException("record header is truncated")
         }
