@@ -190,8 +190,9 @@ Every stream runs the same state sequence:
 | 3 | Scooter → relay | `ScooterFrame.authentication` (`RelayAuthentication`) |
 | 4 | OPEN | both directions |
 
-In `OPEN`: scooter → relay `register_phone`, `revoke_phone`, `batch`; relay →
-scooter `relay_stored`, `phone_stored`, `phone_registration`.
+In `OPEN`: scooter → relay `register_phone`, `revoke_phone`, `batch`,
+`live_telemetry (§3.6)`; relay → scooter `relay_stored`, `phone_stored`,
+`phone_registration`.
 
 `RegisterPhone` and `RevokePhone` are scooter-authorized identity operations.
 The relay binds `phone_id` to the supplied identity public key and records it as
@@ -213,7 +214,8 @@ scooter verifies (C11). The relay MUST forward that authenticator unchanged.
 | 3 | Phone → relay | `PhoneFrame.authentication` (`RelayAuthentication`) |
 | 4 | OPEN | both directions |
 
-In `OPEN`: phone → relay `stored_ack`; relay → phone `batch`, `gap`.
+In `OPEN`: phone → relay `stored_ack`; relay → phone `batch`, `gap`,
+`live_telemetry (§3.6)`.
 
 `StoredAck` carries the phone's end-to-end ack authenticator for the scooter.
 The relay forwards it opaquely in `PhoneStored` and MUST NOT synthesize or
@@ -240,6 +242,39 @@ state machine above fixes only ordering and framing. Relay stream
 authentication is separate from end-to-end ack authentication (T1); nothing in
 the relay handshake is accepted by the scooter as proof of a phone's durable
 storage.
+
+### 3.6 Live telemetry (ephemeral)
+
+`LiveTelemetryFrame` (`ScooterFrame.live_telemetry = 6` →
+`PhoneDelivery.live_telemetry = 4`) gives low-latency display while the
+phone is away from the scooter, *in addition to* queued `EncryptedBatch`
+sync, never instead of it. Routing: scooter → relay → currently connected
+phones registered for that scooter (`phone_id` empty = all such phones;
+non-empty = only that phone, which must be registered). If no addressed
+phone is connected, the relay drops the frame.
+
+- **Ephemeral / latest-wins.** The relay MUST NOT store, deduplicate, or
+  quota-account live frames, and there is no acknowledgement. The phone
+  does not insert them into history; it displays the freshest frame and
+  discards stale ones by freshness (`sent_at_unix_ms`, checked on the
+  phone), so a stale frame is harmless.
+- **No sync semantics.** A live frame MUST NOT advance `A_phone`,
+  `A_relay`, or `W`, authorize deletion, assert loss or completeness, or
+  affect retention. `latest_sequence` is informational (the newest queued
+  sequence at publication time) — NOT a watermark and never an ack.
+- **Payload v1.** `payload` is opaque bytes to the relay: it MUST NOT
+  parse, log, or store it. `payload_version = 1` is UTF-8 JSON identical
+  in shape to the scooter's `GET /api/v1/state` response. This
+  `payload_version` is distinct from the L payload axis (§2.3), which
+  applies inside encrypted batch plaintext.
+- **Compatibility.** Additive only: a new message and new `oneof` variants
+  (`6` / `4`); no existing field number, name, or meaning changes. Peers
+  that do not support it MUST ignore the unknown variants (§9.1 rule 5).
+- **Pending security.** Payload is plaintext JSON v1 today. It will later
+  be wrapped by the simple encryption as an opaque envelope (under a new
+  `payload_version`) without changing this framing; the relay MUST remain
+  opaque either way. Construction is **pending security review** (§10);
+  `sync.proto` carries `TODO(security)`.
 
 ---
 
@@ -663,6 +698,8 @@ review and cross-platform test vectors:
   and lockout policy.
 - Batch envelope layout, ephemeral/static DH key schedule, `k_b` derivation,
   nonce construction, and AAD exact encoding.
+- Live-telemetry payload wrapping: the simple encryption that will replace
+  plaintext JSON v1 (§3.6); framing is fixed here, construction is not.
 - Concrete E values and their layouts.
 - How the scooter learns the phone's supported E set.
 - The phone ack authenticator: exactly what it binds, its key schedule,
