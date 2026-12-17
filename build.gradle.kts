@@ -18,6 +18,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     implementation("com.goterl:lazysodium-java:5.1.4")
+    // Relay stream identity proofs (X25519 + BLAKE2b + ChaCha20-Poly1305).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     testImplementation(kotlin("test"))
 }
 
