@@ -1,18 +1,18 @@
-# s1scope-protocol
+# S1Scope Protocol
 
 [![CI](https://github.com/madebymaybe/s1scope-protocol/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/madebymaybe/s1scope-protocol/actions/workflows/ci.yml)
 
-Shared Kotlin/JVM record-format and protocol code for the S1 companion project,
+Shared Kotlin/JVM record-format and protocol code for the S1Scope project,
 together with the design documents that define the scooter-to-phone contract.
 
 This is one of three repositories split out of the earlier combined checkout:
 
 | Repository | Contents |
 |------------|----------|
-| [s1scope-node](https://github.com/madebymaybe/s1scope-node) | Android head-unit service |
-| [s1scope-mobile](https://github.com/madebymaybe/s1scope-mobile) | Android companion app and optional relay |
+| [s1scope-node](https://github.com/madebymaybe/s1scope-node) | S1Scope Node Android head-unit service |
+| [s1scope-mobile](https://github.com/madebymaybe/s1scope-mobile) | S1Scope Mobile Android phone app and optional S1Scope Relay |
 | **s1scope-protocol** (this one) | Shared record/protocol code and design documents |
-| [ola-ha](https://github.com/madebymaybe/ola-ha) | Home Assistant integration |
+| [ola-ha](https://github.com/madebymaybe/ola-ha) | S1Scope for Home Assistant integration (legacy repo name) |
 
 ## Layout
 
