@@ -13,5 +13,7 @@ object ProtocolLabels {
     const val RELAY_AUTH = "ola-relay-auth-v1"
     const val BATCH = "ola-batch-v1"
     const val BATCH_KEY = "ola-batch-key-v1"
+    const val LIVE_TELEMETRY = "ola-live-telemetry-v1"
+    const val LIVE_TELEMETRY_KEY = "ola-live-telemetry-key-v1"
     const val HISTORY_BACKUP = "ola-history-backup-v1"
 }
