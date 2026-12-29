@@ -10,6 +10,10 @@ import javax.crypto.AEADBadTagException
  * primitives pinned by docs/SECURITY_CONTRACT.md. Callers never touch
  * lazysodium directly, which keeps the primitive suite replaceable and
  * auditable in one place.
+ *
+ * On Android, `SodiumJava` prefers the system library (`System.loadLibrary`
+ * finds the `libsodium.so` packaged in the APK's JNI libs); desktop JVM tests
+ * fall back to the bundled library inside lazysodium-java.
  */
 class SodiumCrypto {
     private val sodium = LazySodiumJava(SodiumJava())
